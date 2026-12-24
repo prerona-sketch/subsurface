@@ -1,0 +1,8 @@
+id,type,x1,y1,z1,x2,y2,z2,diameter,confidence,source
+W1,water,0,2,1.2,30,2,1.2,0.3,high,survey
+S1,sewer,0,6,2.5,30,6,2.8,0.6,medium,drawing
+G1,gas,10,0,1.0,10,10,1.0,0.2,high,survey
+P1,power,0,8,0.8,30,8,0.8,0.1,medium,drawing
+T1,telecom,0,4,,30,4,,0.1,low,drawing
+X1,water,0,1,1.0,30,1,1.0,-0.3,high,survey
+W2,water,30,2,1.2,30,10,1.2,0.3,high,survey

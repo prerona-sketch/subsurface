@@ -1,0 +1,4 @@
+method,precision,recall,missed,false alarms
+baseline,1.0,0.547,191,0
+clearance only,0.971,0.791,88,10
+ours,0.81,0.991,4,98
