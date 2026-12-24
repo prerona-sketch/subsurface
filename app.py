@@ -9,17 +9,30 @@ COLORS = {"water": "blue", "sewer": "brown", "gas": "orange",
           "power": "red", "telecom": "green"}
 MARGIN = {"high": 0.0, "medium": 0.2, "low": 0.5}
 
+st.set_page_config(page_title="Subsurface", layout="wide")
+st.markdown("""<style>
+.block-container{padding-top:2.5rem}
+.hero{background:#22303c;color:#fff;padding:18px 24px;border-bottom:8px solid #f2b705}
+.hero h1{color:#fff;padding:0;margin:0}
+.hero p{margin:4px 0 0}
+[data-testid="stMetric"]{border:1px solid #cfd6dc;border-radius:6px;padding:10px 14px}
+</style>
+<div class="hero"><h1>Subsurface</h1>
+<p>Check what lies under a planned dig. Fictional data; always verify on site.</p></div>""",
+            unsafe_allow_html=True)
+
 df = load_utilities("data/utilities.csv")
-st.title("Underground Utility Map")
-for problem in df.attrs["problems"]:
-    st.error(problem)
-layers = st.multiselect("Layers", list(COLORS), default=list(COLORS))
 
 st.sidebar.header("Planned dig (m)")
 x1, x2 = st.sidebar.slider("X range", 0.0, 30.0, (5.0, 15.0))
 y1, y2 = st.sidebar.slider("Y range", 0.0, 10.0, (1.0, 3.0))
 depth = st.sidebar.slider("Dig depth", 0.1, 4.0, 2.0)
 box = (x1, x2, y1, y2, 0, depth)
+layers = st.sidebar.multiselect("Layers", list(COLORS), default=list(COLORS))
+
+summary = st.container()
+view, risks, section, data = st.tabs(
+    ["3D view", "Risk report", "Cross-section", "Data checks"])
 
 # 3D view
 fig = go.Figure()
@@ -46,8 +59,11 @@ fig.add_trace(go.Mesh3d(
     alphahull=0, opacity=0.25, color="black", name="Dig area",
     showlegend=True))
 fig.update_scenes(zaxis=dict(autorange="reversed", title="Depth (m)"))
-fig.update_layout(uirevision="keep")
-st.plotly_chart(fig)
+fig.update_layout(uirevision="keep", height=620,
+                  margin=dict(l=0, r=0, t=0, b=0),
+                  scene_aspectmode="manual",
+                  scene_aspectratio=dict(x=2.2, y=1.2, z=0.7))
+view.plotly_chart(fig)
 
 # Risk report (covers all utilities, including hidden layers)
 report = []
@@ -71,19 +87,43 @@ for row in df.itertuples():
         "gap (m)": round(gap, 2), "risk": risk,
         "confidence": row.confidence, "source": row.source})
 
-st.subheader("Risk report")
-st.dataframe(report, hide_index=True)
-st.download_button("Download risk report",
-                   pd.DataFrame(report).to_csv(index=False),
-                   "risk_report.csv", "text/csv")
+def shade(value):
+    colors = {"High": "#f8c9c4", "Medium": "#fde7a9",
+              "VERIFY ON SITE": "#e3d4f5"}
+    return f"background-color: {colors[value]}" if value in colors else ""
 
-st.subheader("Record conflicts")
+
+found = [r["risk"] for r in report]
+for col, (label, key) in zip(summary.columns(3), [
+        ("High risk", "High"), ("Medium risk", "Medium"),
+        ("Verify on site", "VERIFY ON SITE")]):
+    col.metric(label, found.count(key))
+
+table = pd.DataFrame(report)
+risks.dataframe(table.style.map(shade, subset=["risk"]).format(
+    {"diameter (m)": "{:.2f}", "gap (m)": "{:.2f}"}), hide_index=True)
+risks.download_button("Download risk report", table.to_csv(index=False),
+                      "risk_report.csv", "text/csv")
+
+data.subheader("Rejected rows")
+for problem in df.attrs["problems"]:
+    data.error(problem)
+data.subheader("Record conflicts")
 for message in find_conflicts(df, "data/survey2.csv"):
-    st.warning(message)
+    data.warning(message)
+data.subheader("Connections")
+rows = list(df.itertuples())
+for i, a in enumerate(rows):
+    for b in rows[i + 1:]:
+        if a.type != b.type:
+            continue
+        for p in [(a.x1, a.y1, a.z1), (a.x2, a.y2, a.z2)]:
+            for q in [(b.x1, b.y1, b.z1), (b.x2, b.y2, b.z2)]:
+                if all(abs(m - n) <= 0.05 for m, n in zip(p, q)):
+                    data.write(f"{a.id} connects to {b.id} at {p}")
 
 # Cross-section
-st.subheader("Cross-section")
-cut = st.slider("Slice at X (m)", 0.0, 30.0, 10.0, 0.5)
+cut = section.slider("Slice at X (m)", 0.0, 30.0, 10.0, 0.5)
 
 sec = go.Figure()
 for row in df.itertuples():
@@ -115,16 +155,4 @@ if x1 <= cut <= x2:
 
 sec.update_xaxes(title="Y (m)", range=[-1, 11])
 sec.update_yaxes(title="Depth (m)", range=[4, 0])
-st.plotly_chart(sec)
-st.subheader("Connections")
-rows = list(df.itertuples())
-for i, a in enumerate(rows):
-    for b in rows[i + 1:]:
-        if a.type != b.type:
-            continue
-        ends_a = [(a.x1, a.y1, a.z1), (a.x2, a.y2, a.z2)]
-        ends_b = [(b.x1, b.y1, b.z1), (b.x2, b.y2, b.z2)]
-        for p in ends_a:
-            for q in ends_b:
-                if all(abs(m - n) <= 0.05 for m, n in zip(p, q)):
-                    st.write(f"{a.id} connects to {b.id} at {p}")
+section.plotly_chart(sec)
